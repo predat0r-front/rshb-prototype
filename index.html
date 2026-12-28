@@ -840,6 +840,7 @@ html:has(#modal.site-search[open]) .masthead{visibility:hidden}
 .office-links{gap:var(--size-32);flex-wrap:wrap}
 .office-links button{gap:var(--size-8);color:var(--colors-text-text-primary-brand);font:var(--medium) var(--size-16)/var(--size-20) var(--font)}
 .office-links button:hover{text-decoration:underline}
+.site-search #modalBody .search-results{gap:var(--size-12)} .site-search #modalBody .search-hit{width:100%;padding:var(--size-16);border-radius:var(--radius-field);background:var(--panel);gap:var(--size-6);align-items:flex-start;text-align:left} .site-search #modalBody .search-hit:hover{background:var(--button-secondary-bg)} .search-hit .search-group{color:var(--muted);font:var(--regular) var(--size-14)/var(--size-18) var(--font)} .search-hit .search-title{font:var(--medium) var(--size-16)/var(--size-20) var(--font)}
 .modal-body .query-chips{flex-wrap:wrap}
 .query-chips button{max-width:100%;overflow-wrap:anywhere;text-align:left}
 .modal-body .summary strong{min-width:0;overflow-wrap:anywhere}
@@ -2007,30 +2008,31 @@ html.still .thumb:not([aria-pressed=true]):hover .thumb-text{opacity:.5}
     dialog(title,'',true);
     let input=node('input','input-surface');
     input.type='search';input.placeholder=placeholder;attr(input,'aria-label',placeholder);
-    let results=node('div','stack');
+    const results=node('div','stack search-results');
     modalBody.append(input,results);
     const normalize=s=>s.toLowerCase().replace(/ё/g,'е').trim();
     function update(){
-      let term=normalize(input.value);
-      let found=items.filter(([t])=>normalize(t).includes(term));
+      const term=normalize(input.value);
+      const found=items.filter(([name,,group])=>normalize(name+' '+(group||'')).includes(term));
       results.replaceChildren();
-      if(!found.length){
-        results.append(node('p','','Совпадений нет. Попробуйте другое название.'));
-        return;
+      if(!term){
+        const chips=node('div','chips row query-chips search-chips');
+        for(const [name,action] of items.slice(0,8)){
+          const chip=node('button','',name);chip.dataset.action=action;chips.append(chip);
+        }
+        results.append(chips);return;
       }
-      if(!term)found=found.slice(0,8);
-      const chips=node('div','chips row query-chips search-chips');
-      attr(chips,'role','group');attr(chips,'aria-label','Продукты и услуги');
-      for(const [name,action] of found){
-        const chip=node('button','',name);
-        chip.dataset.action=action;
-        chips.append(chip);
+      if(!found.length){results.append(node('p','','Совпадений нет. Попробуйте другое название.'));return}
+      for(const [name,action,group] of found){
+        const card=node('button','search-hit stack');card.dataset.action=action;
+        card.append(node('span','search-group',group||'Частным клиентам'),node('span','search-title',name));
+        results.append(card);
       }
-      results.append(chips);
     }
     update();input.addEventListener('input',update);input.focus();
     input.addEventListener('keydown',e=>{if(e.key==='Enter')$('button',results)?.click()});
   }
+
   const shortcuts=[
     ['Дебетовые карты','debit'],['Кредитные карты','creditcard'],['Кредиты','credit'],
     ['Вклады и счета','deposit'],['Семейная ипотека','mortgage'],['Карта UnionPay','union'],
@@ -2453,9 +2455,13 @@ html.still .thumb:not([aria-pressed=true]):hover .thumb-text{opacity:.5}
       case 'offices':case 'atm':navigate('#offices');break;
       case 'cardOffice':officeFlow();break;
       case 'search':{
-        const links=all('.menu-panel [data-action],.foot-links button').map(el=>[el.textContent,el.dataset.action]);
-        const unique=new Map();[...shortcuts,...ecoLinks,...links].forEach(([k,v])=>{if(!unique.has(k))unique.set(k,v)});
-        search('Поиск по сайту','Продукт или услуга',Array.from(unique));break;
+        const links=all('.menu-panel [data-action],.foot-links button').map(el=>{
+          const panel=el.closest('.menu-panel'),section=el.closest('.foot-links section');
+          const trigger=panel?document.querySelector('[data-menu=\"'+panel.id+'\"]'):null;
+          return [el.textContent.trim(),el.dataset.action,section?.querySelector('h3')?.textContent.trim()||trigger?.textContent.trim()||'Частным клиентам'];
+        });
+        const unique=new Map();[...shortcuts.map(x=>[...x,'Частным клиентам']),...ecoLinks.map(x=>[...x,'Экосистема Своё']),...links].forEach(item=>{if(!unique.has(item[0]))unique.set(item[0],item)});
+        search('Поиск по сайту','Продукт или услуга',Array.from(unique.values()));break;
       }
       case 'calc':setKind(arg);scrollToSection('calculator');break;
       case 'conditions':conditions();break;
